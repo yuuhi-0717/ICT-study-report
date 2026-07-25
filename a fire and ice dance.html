@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>A Dance of Fire and Ice - Ver 1.5 Ultimate</title>
+    <style>
+        body {
+            margin: 0;
+            background-color: #0d0e15;
+            color: white;
+            font-family: sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            overflow: hidden;
+        }
+        #menu {
+            margin-bottom: 20px;
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+        .stage-btn {
+            background-color: #1f2335;
+            color: #81a1c1;
+            border: 2px solid #3b4252;
+            padding: 10px 18px;
+            font-size: 15px;
+            font-weight: bold;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        .stage-btn:hover {
+            background-color: #2e3440;
+            border-color: #88c0d0;
+            color: white;
+        }
+        .stage-btn.active {
+            color: white;
+            box-shadow: 0 0 15px rgba(255,255,255,0.15);
+        }
+        canvas {
+            border: 2px solid #3b4252;
+            background-color: #12141d;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.7);
+            border-radius: 8px;
+        }
+        #info {
+            margin-top: 20px;
+            font-size: 18px;
+            text-align: center;
+            font-weight: bold;
+        }
+        #world-title {
+            margin: 0 0 10px 0;
+            letter-spacing: 2px;
+            transition: color 0.3s ease;
+            font-size: 24px;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="menu">
+        <button id="btn-1-X" class="stage-btn active" onclick="changeStage('1-X')" style="border-color: #2ecc71;">WORLD 1-X</button>
+        <button id="btn-2-X" class="stage-btn" onclick="changeStage('2-X')" style="border-color: #3498db;">WORLD 2-X</button>
+        <button id="btn-3-X" class="stage-btn" onclick="changeStage('3-X')" style="border-color: #e91e63;">WORLD 3-X</button>
+        <button id="btn-4-X" class="stage-btn" onclick="changeStage('4-X')" style="border-color: #e74c3c; background-color: #3a1a1a;">💀 WORLD 4-X (MEDLEY)</button>
+        <button id="btn-5-X" class="stage-btn" onclick="changeStage('5-X')" style="border-color: #bb86fc; background-color: #2b1d3a;">📐 WORLD 5-X (SMOOTH)</button>
+    </div>
+
+    <h2 id="world-title">WORLD 1-X: ファースト・ステップ</h2>
+    <canvas id="gameCanvas" width="800" height="450"></canvas>
+    <div id="info">好きなキーでステップ！<br><span id="status" style="color: #ffeb3b;">あの「傾いた長方形」のグラフィックシステムで全ステージを完全統合しました！</span></div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const worldTitle = document.getElementById('world-title');
+        const statusText = document.getElementById('status');
+
+        const BALL_RADIUS = 10;
+        const TILE_W = 54;  
+        const TILE_H = 26;  
+        const STEP_DIST = 65; 
+        const MAX_HISTORY = 6;
+
+        const degToRad = (deg) => (deg * Math.PI) / 180;
+
+        // 標準ステージ用の方向定義（度数）
+        const DIR_ANGLES = { 'R': 0, 'D': 90, 'L': 180, 'U': 270 };
+
+        // 1-X〜3-Xの王道レイアウト
+        const LAYOUT_1X = [
+            { dir: 'R', type: 'normal' }, { dir: 'R', type: 'normal' },
+            { dir: 'R', type: 'normal' }, { dir: 'R', type: 'normal' },
+            { dir: 'U', type: 'normal' }, { dir: 'U', type: 'normal' },
+            { dir: 'R', type: 'normal' }, { dir: 'R', type: 'normal' },
+            { dir: 'D', type: 'normal' }, { dir: 'D', type: 'normal' },
+            { dir: 'R', type: 'normal' }, { dir: 'R', type: 'normal' }
+        ];
+        const LAYOUT_2X = [
+            { dir: 'R', type: 'normal' }, { dir: 'U', type: 'normal' },
+            { dir: 'R', type: 'normal' }, { dir: 'D', type: 'normal' },
+            { dir: 'R', type: 'normal' }, { dir: 'R', type: 'normal' },
+            { dir: 'U', type: 'normal' }, { dir: 'R', type: 'normal' },
+            { dir: 'D', type: 'normal' }, { dir: 'R', type: 'normal' }
+        ];
+        const LAYOUT_3X = [
+            { dir: 'R', type: 'normal' }, { dir: 'R', type: 'normal' },
+            { dir: 'U', type: 'normal' }, { dir: 'U', type: 'normal' },
+            { dir: 'R', type: 'normal' }, { dir: 'R', type: 'reverse' }, 
+            { dir: 'D', type: 'normal' }, { dir: 'D', type: 'normal' },
+            { dir: 'R', type: 'speedUp' }, { dir: 'R', type: 'normal' }, 
+            { dir: 'U', type: 'normal' }, { dir: 'R', type: 'normal' }, 
+            { dir: 'R', type: 'normal' }, { dir: 'U', type: 'normal' }, 
+            { dir: 'R', type: 'normal' }, { dir: 'R', type: 'normal' }
+        ];
+        
+        // ディレクター歓喜の5-X 幾何学傾斜レイアウト
+        const LAYOUT_5X = [
+            { angle: 0, type: 'normal' },   
+            { angle: 0, type: 'normal' },   
+            { angle: 300, type: 'normal' }, 
+            { angle: 0, type: 'normal' },   
+            { angle: 60, type: 'normal' },  
+            { angle: 180, type: 'normal' }, 
+            { angle: 240, type: 'reverse' },
+            { angle: 300, type: 'normal' }, 
+            { angle: 0, type: 'normal' },   
+            { angle: 0, type: 'speedUp' },  
+            { angle: 300, type: 'normal' }, 
+            { angle: 60, type: 'normal' },  
+            { angle: 0, type: 'normal' }
+        ];
+
+        const STAGE_DATA = {
+            "1-X": { title: "WORLD 1-X: ファースト・ステップ", titleColor: "#2ecc71", baseSpeed: 0.045, isMedley: false, parts: [{layout: LAYOUT_1X, isCustom: false}] },
+            "2-X": { title: "WORLD 2-X: オフビート・ラッシュ", titleColor: "#3498db", baseSpeed: 0.052, isMedley: false, parts: [{layout: LAYOUT_2X, isCustom: false}] },
+            "3-X": { title: "WORLD 3-X: ローテーション・リンク", titleColor: "#e91e63", baseSpeed: 0.058, isMedley: false, parts: [{layout: LAYOUT_3X, isCustom: false}] },
+            "4-X": { 
+                title: "WORLD 4-X: ハイパー・グランドメドレー", 
+                titleColor: "#e74c3c", 
+                baseSpeed: 0.058, 
+                isMedley: true,
+                parts: [
+                    {layout: LAYOUT_1X, isCustom: false, label: "1-X"}, 
+                    {layout: LAYOUT_2X, isCustom: false, label: "2-X"}, 
+                    {layout: LAYOUT_3X, isCustom: false, label: "3-X"}
+                ] 
+            },
+            "5-X": {
+                title: "WORLD 5-X: トライアングル・アクセル",
+                titleColor: "#bb86fc",
+                baseSpeed: 0.055,
+                isMedley: false,
+                parts: [{layout: LAYOUT_5X, isCustom: true}]
+            }
+        };
+
+        let currentWorld = "1-X"; 
+        let tiles = [];
+        let currentSpeed = 0.045;
+        let rDir = 1; 
+        let rotationSpeed = 0;
+        let activeOrbit = 0; 
+        let currentTileIndex = 0;
+        let angle = Math.PI; 
+        let isCleared = false; 
+        let isDead = false;
+
+        let blueBall = { x: 0, y: 0 };
+        let redBall = { x: 0, y: 0 };
+        const blueHistory = [];
+        const redHistory = [];
+
+        let cameraX = 0;
+        let cameraY = 0;
+        let explosionParticles = [];
+
+        function changeStage(worldKey) {
+            currentWorld = worldKey;
+            const buttons = document.querySelectorAll('.stage-btn');
+            buttons.forEach(btn => {
+                if (btn.id === `btn-${worldKey}`) btn.classList.add('active');
+                else btn.classList.remove('active');
+            });
+            buildStage(worldKey);
+            statusText.innerText = `${worldKey} をロードしました。`;
+            statusText.style.color = "#ffeb3b";
+        }
+
+        function buildStage(worldKey) {
+            const data = STAGE_DATA[worldKey];
+            worldTitle.innerText = data.title;
+            worldTitle.style.color = data.titleColor;
+            
+            tiles = [];
+            let curX = 150;
+            let curY = 230;
+            
+            // スタートタイル
+            tiles.push({ x: curX, y: curY, type: 'normal', angleIn: Math.PI, moveAngle: 0, isCorner: false, turnAngle: 0, originStage: "1-X" });
+
+            data.parts.forEach((part) => {
+                let stageLabel = data.isMedley ? part.label : worldKey;
+
+                part.layout.forEach((step) => {
+                    let moveAngle = part.isCustom ? step.angle : DIR_ANGLES[step.dir];
+                    let rad = degToRad(moveAngle);
+                    
+                    curX += Math.cos(rad) * STEP_DIST;
+                    curY += Math.sin(rad) * STEP_DIST;
+
+                    tiles.push({ 
+                        x: curX, y: curY, 
+                        type: step.type, 
+                        angleIn: rad,
+                        moveAngle: moveAngle, 
+                        isCorner: false,
+                        turnAngle: 0,
+                        originStage: stageLabel
+                    });
+                });
+            });
+
+            // 最終タイルをゴール化
+            tiles[tiles.length - 1].type = 'goal';
+
+            // ★全てのステージに対応するカーブ（曲がり角）の自動計算
+            for (let i = 0; i < tiles.length - 1; i++) {
+                let currentDir = tiles[i].moveAngle;
+                let nextDir = tiles[i+1].moveAngle;
+                if (currentDir !== nextDir) {
+                    tiles[i].isCorner = true;
+                    let diff = nextDir - currentDir;
+                    if (diff > 180) diff -= 360;
+                    if (diff < -180) diff += 360;
+                    tiles[i].turnAngle = diff;
+                }
+            }
+
+            currentTileIndex = 0;
+            angle = Math.PI;
+            activeOrbit = 0;
+            rDir = 1;
+            currentSpeed = data.baseSpeed;
+            isCleared = false;
+            isDead = false;
+            explosionParticles = [];
+            blueHistory.length = 0;
+            redHistory.length = 0;
+
+            blueBall.x = tiles[0].x; blueBall.y = tiles[0].y;
+            redBall.x = tiles[0].x - STEP_DIST; redBall.y = tiles[0].y;
+
+            cameraX = tiles[0].x - 300;
+            cameraY = tiles[0].y - 225;
+        }
+
+        function createExplosion(x, y) {
+            explosionParticles = [];
+            for (let i = 0; i < 25; i++) {
+                let speed = Math.random() * 5 + 2;
+                let pAngle = Math.random() * Math.PI * 2;
+                explosionParticles.push({
+                    x: x, y: y,
+                    vx: Math.cos(pAngle) * speed, vy: Math.sin(pAngle) * speed,
+                    radius: Math.random() * 4 + 2, alpha: 1,
+                    color: Math.random() > 0.5 ? STAGE_DATA[currentWorld].titleColor : '#00bcd4'
+                });
+            }
+        }
+
+        function drawRoundRect(ctx, w, h, r) {
+            ctx.beginPath();
+            ctx.moveTo(-w/2 + r, -h/2);
+            ctx.lineTo(w/2 - r, -h/2);
+            ctx.quadraticCurveTo(w/2, -h/2, w/2, -h/2 + r);
+            ctx.lineTo(w/2, h/2 - r);
+            ctx.quadraticCurveTo(w/2, h/2, w/2 - r, h/2);
+            ctx.lineTo(-w/2 + r, h/2);
+            ctx.quadraticCurveTo(-w/2, h/2, -w/2, h/2 - r);
+            ctx.lineTo(-w/2, -h/2 + r);
+            ctx.quadraticCurveTo(-w/2, -h/2, -w/2 + r, -h/2);
+            ctx.closePath();
+        }
+
+        function gameLoop() {
+            update();
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        function update() {
+            if (isCleared) { rotationSpeed = 0; return; }
+            if (isDead) {
+                rotationSpeed = 0;
+                explosionParticles.forEach(p => { p.x += p.vx; p.y += p.vy; p.alpha -= 0.02; });
+                explosionParticles = explosionParticles.filter(p => p.alpha > 0);
+                return;
+            }
+
+            rotationSpeed = currentSpeed * rDir;
+            angle += rotationSpeed; 
+
+            let pivotX = tiles[currentTileIndex].x;
+            let pivotY = tiles[currentTileIndex].y;
+
+            if (activeOrbit === 0) {
+                blueBall.x = pivotX; blueBall.y = pivotY;
+                redBall.x = pivotX + Math.cos(angle) * STEP_DIST;
+                redBall.y = pivotY + Math.sin(angle) * STEP_DIST;
+            } else {
+                redBall.x = pivotX; redBall.y = pivotY;
+                blueBall.x = pivotX + Math.cos(angle) * STEP_DIST;
+                blueBall.y = pivotY + Math.sin(angle) * STEP_DIST;
+            }
+
+            let targetCameraX = pivotX - 300;
+            let targetCameraY = pivotY - 225;
+            cameraX += (targetCameraX - cameraX) * 0.08;
+            cameraY += (targetCameraY - cameraY) * 0.08;
+
+            blueHistory.push({x: blueBall.x, y: blueBall.y});
+            if (blueHistory.length > MAX_HISTORY) blueHistory.shift();
+
+            redHistory.push({x: redBall.x, y: redBall.y});
+            if (redHistory.length > MAX_HISTORY) redHistory.shift();
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.save();
+            ctx.translate(-cameraX, -cameraY);
+
+            tiles.forEach((tile, index) => {
+                ctx.save();
+                ctx.translate(tile.x, tile.y);
+
+                let isPassed = index <= currentTileIndex;
+                if (isPassed) {
+                    ctx.fillStyle = '#232530'; ctx.strokeStyle = STAGE_DATA[currentWorld].titleColor; ctx.lineWidth = 2;
+                } else {
+                    if (tile.type === 'reverse') { ctx.fillStyle = '#4c1c24'; ctx.strokeStyle = '#ff5555'; ctx.lineWidth = 3; }
+                    else if (tile.type === 'speedUp') { ctx.fillStyle = '#1b4d3e'; ctx.strokeStyle = '#2ecc71'; ctx.lineWidth = 3; }
+                    else if (tile.type === 'goal') { ctx.fillStyle = '#d4af37'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; }
+                    else if (tile.isCorner) { 
+                        let cornerColor = "#00bcd4";
+                        if (tile.originStage === "1-X") cornerColor = "#2ecc71";
+                        if (tile.originStage === "2-X") cornerColor = "#3498db";
+                        if (tile.originStage === "3-X") cornerColor = "#e91e63";
+                        ctx.fillStyle = '#3a3f50'; ctx.strokeStyle = cornerColor; ctx.lineWidth = 3; 
+                    } 
+                    else { 
+                        ctx.fillStyle = '#4c566a'; ctx.strokeStyle = '#e5e9f0'; ctx.lineWidth = 2; 
+                    }
+                }
+
+                // ★【ディレクター提示の神ロジック】すべてのタイルを進行方向へ傾ける
+                if (tile.isCorner) {
+                    ctx.rotate(degToRad(tile.moveAngle));
+                    
+                    ctx.save();
+                    ctx.translate(-10, 0);
+                    drawRoundRect(ctx, TILE_W - 14, TILE_H, 6); ctx.fill(); ctx.stroke();
+                    ctx.restore();
+
+                    ctx.save();
+                    ctx.rotate(degToRad(tile.turnAngle));
+                    ctx.translate(10, 0);
+                    drawRoundRect(ctx, TILE_W - 14, TILE_H, 6); ctx.fill(); ctx.stroke();
+                    ctx.restore();
+
+                    ctx.beginPath(); ctx.arc(0, 0, TILE_H / 2, 0, Math.PI * 2); ctx.fill();
+                } else {
+                    ctx.rotate(degToRad(tile.moveAngle));
+                    drawRoundRect(ctx, TILE_W, TILE_H, 6);
+                    ctx.fill(); ctx.stroke();
+                }
+
+                // ガジェットのアイコンテキスト
+                if (!isPassed) {
+                    ctx.save();
+                    // テキストの傾きを補正して見やすくする
+                    ctx.rotate(-degToRad(tile.moveAngle));
+                    ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                    if (tile.type === 'reverse') { ctx.fillStyle = '#ff5555'; ctx.fillText('🔄', 0, 0); }
+                    else if (tile.type === 'speedUp') { ctx.fillStyle = '#2ecc71'; ctx.fillText('⚡', 0, 0); }
+                    else if (tile.type === 'goal') { ctx.fillStyle = '#fff'; ctx.fillText('👑', 0, 0); }
+                    ctx.restore();
+                }
+
+                ctx.restore();
+            });
+
+            // ボールの描画
+            if (!isDead) {
+                blueHistory.forEach((pos, i) => {
+                    let alpha = i / blueHistory.length * 0.4;
+                    ctx.fillStyle = `rgba(0, 188, 212, ${alpha})`; ctx.beginPath();
+                    ctx.arc(pos.x, pos.y, BALL_RADIUS * (i / blueHistory.length), 0, Math.PI * 2); ctx.fill();
+                });
+                redHistory.forEach((pos, i) => {
+                    let alpha = i / redHistory.length * 0.4;
+                    ctx.fillStyle = `rgba(255, 87, 34, ${alpha})`; ctx.beginPath();
+                    ctx.arc(pos.x, pos.y, BALL_RADIUS * (i / redHistory.length), 0, Math.PI * 2); ctx.fill();
+                });
+
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = '#00bcd4'; ctx.fillStyle = '#00bcd4'; ctx.beginPath();
+                ctx.arc(blueBall.x, blueBall.y, BALL_RADIUS, 0, Math.PI * 2); ctx.fill();
+
+                ctx.shadowColor = '#ff5722'; ctx.fillStyle = '#ff5722'; ctx.beginPath();
+                ctx.arc(redBall.x, redBall.y, BALL_RADIUS, 0, Math.PI * 2); ctx.fill();
+                ctx.shadowBlur = 0; 
+            } else {
+                explosionParticles.forEach(p => {
+                    ctx.fillStyle = p.color; ctx.globalAlpha = p.alpha; ctx.beginPath();
+                    ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2); ctx.fill();
+                });
+                ctx.globalAlpha = 1.0;
+            }
+
+            ctx.restore();
+        }
+
+        function handleInput() {
+            if (isDead || isCleared) { buildStage(currentWorld); return; }
+
+            let nextTile = tiles[currentTileIndex + 1];
+            if (!nextTile) return;
+
+            let normalizedAngle = angle % (Math.PI * 2);
+            if (normalizedAngle < 0) normalizedAngle += Math.PI * 2;
+
+            let targetAngle = nextTile.angleIn;
+            if (targetAngle < 0) targetAngle += Math.PI * 2;
+            
+            let angleDiff = normalizedAngle - targetAngle;
+            if (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
+            if (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
+
+            let actualDiff = angleDiff * rDir;
+
+            let speedMultiplier = (currentSpeed > 0.05) ? 3.8 : 2.5;
+            let rangeMultiplier = (currentSpeed > 0.05) ? 8.5 : 6.5;
+
+            const STRICT_PERFECT = currentSpeed * speedMultiplier; 
+            const TOTAL_PERFECT_RANGE = currentSpeed * rangeMultiplier; 
+
+            let judgement = "Miss";
+            let txtColor = "#4caf50";
+
+            if (Math.abs(actualDiff) < TOTAL_PERFECT_RANGE) {
+                if (Math.abs(actualDiff) < STRICT_PERFECT) { judgement = "Perfect!!"; txtColor = "#2ecc71"; }
+                else if (actualDiff < 0) { judgement = "E-Perfect"; txtColor = "#ff9800"; }
+                else { judgement = "L-Perfect"; txtColor = "#ff5722"; }
+            }
+
+            if (judgement !== "Miss") {
+                currentTileIndex++;
+                activeOrbit = activeOrbit === 0 ? 1 : 0; 
+                
+                angle = (nextTile.angleIn + Math.PI) % (Math.PI * 2); 
+
+                const currentTile = tiles[currentTileIndex];
+                
+                if (currentWorld === "4-X") {
+                    statusText.innerText = `🔥 メドレー地帯: WORLD ${currentTile.originStage} 突破中！ (${judgement})`;
+                    statusText.style.color = "#e74c3c";
+                } else {
+                    statusText.innerText = `${judgement} (進路: ${currentTile.moveAngle}°向きのレーンへ)`;
+                    statusText.style.color = txtColor;
+                }
+
+                if (currentTile.type === 'goal') {
+                    isCleared = true;
+                    statusText.innerText = `👑 🎉 ${currentWorld} クリア！長方形が傾く最高の視認性、完全復活です！`;
+                    statusText.style.color = "#f1c40f";
+                    return;
+                }
+
+                if (currentTile.type === 'reverse') {
+                    rDir = -rDir;
+                    statusText.innerText = `🔄 傾斜反転！ (${judgement})`;
+                    statusText.style.color = '#ff5555';
+                } 
+                else if (currentTile.type === 'speedUp') {
+                    currentSpeed = currentWorld === "5-X" ? 0.085 : 0.088; 
+                    statusText.innerText = `⚡ 幾何学極限加速（HYPER ACCEL）!! (${judgement})`;
+                    statusText.style.color = '#2ecc71';
+                }
+            } else {
+                isDead = true;
+                let targetBall = (activeOrbit === 0) ? redBall : blueBall;
+                createExplosion(targetBall.x, targetBall.y);
+                statusText.innerText = `💥 Miss!! 視認性は完璧ですが、急な角度変化の「早押し」に指が追いつきませんでした…！`;
+                statusText.style.color = "#f44336";
+            }
+        }
+
+        window.addEventListener('keydown', (e) => {
+            if (!e.code.startsWith('F') && e.code !== 'Tab' && e.code !== 'Escape') {
+                e.preventDefault(); handleInput();
+            }
+        });
+        canvas.addEventListener('mousedown', handleInput);
+
+        buildStage("1-X");
+        gameLoop();
+    </script>
+</body>
+</html>
